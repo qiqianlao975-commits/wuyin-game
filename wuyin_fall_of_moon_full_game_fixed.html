@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>雾隐：落月之誓</title>
+<style>
+:root{--ink:#eee9dc;--muted:#b7b9ad;--gold:#d6b878;--panel:#101a20eF;--line:#a99b7655}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10171b;color:var(--ink);font-family:system-ui,-apple-system,"PingFang SC",sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:12px 14px auto;display:grid;grid-template-columns:1fr minmax(190px,330px) 1fr;gap:12px;pointer-events:none;text-shadow:0 2px 5px #000}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;backdrop-filter:blur(5px)}
+.panel.right{text-align:right}.label{font-size:11px;color:var(--muted)}.bar{height:8px;border-radius:9px;background:#364044;overflow:hidden;margin:5px 0}.fill{height:100%;width:100%;transition:width .1s}.hp{background:#c65e55}.stam{background:#d8bd69}.post{background:#d28d52}.boss{background:#c45d56}
+#bossbox{text-align:center}.bossname{font-weight:800;letter-spacing:1px}
+#hint{position:fixed;left:50%;top:23%;transform:translateX(-50%);font-weight:850;font-size:clamp(15px,2.4vw,22px);color:#f4dfaa;text-shadow:0 2px 8px #000;white-space:nowrap;pointer-events:none}
+#topbuttons{position:fixed;right:14px;top:116px;display:flex;gap:7px}
+.mini{border:1px solid #d5c59b66;background:#17232bd9;color:#eee;border-radius:8px;padding:7px 10px;font-weight:700}
+#controls{position:fixed;left:0;right:0;bottom:14px;padding:0 16px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.cluster{display:flex;gap:8px;align-items:end;pointer-events:auto}
+.ctrl{width:57px;height:57px;border-radius:50%;border:1px solid #d9cba577;background:#17242bdc;color:#fff;font-weight:800;font-size:11px;touch-action:none;box-shadow:0 4px 13px #0005}
+.ctrl.large{width:68px;height:68px}.ctrl:active,.ctrl.down{background:#a27a4e}
+#overlay{position:fixed;inset:0;background:#070d12eF;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+.dialog{width:min(650px,100%);max-height:94vh;overflow:auto;background:linear-gradient(145deg,#1b2a30,#101a20);border:1px solid #c0aa795c;border-radius:17px;padding:23px;box-shadow:0 25px 80px #000a}
+h1{font-size:clamp(28px,6vw,48px);letter-spacing:3px;margin:4px 0 8px}h2{font-size:18px;margin:15px 0 8px}.eyebrow{font-size:11px;letter-spacing:2px;color:var(--gold);font-weight:800}.muted{color:var(--muted);font-size:13px;line-height:1.7}
+.primary{border:0;border-radius:9px;background:var(--gold);color:#161a18;font-weight:900;padding:12px 20px;font-size:15px;margin-top:12px}
+.choice{display:block;width:100%;text-align:left;border:1px solid #71807866;border-radius:9px;padding:11px;margin:7px 0;background:#24343a;color:#f2eee3}
+.choice.selected{border:2px solid var(--gold);background:#35433e}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:9px}.feature{border:1px solid #71807855;border-radius:10px;padding:10px;background:#1b2a30}.feature b{display:block;margin-bottom:4px}
+#modal{display:none;position:fixed;inset:0;background:#050a0edc;align-items:center;justify-content:center;padding:18px}
+#modal .dialog{max-width:480px}
+@media(max-width:620px){#hud{grid-template-columns:1fr 1fr;gap:7px;inset:8px 8px auto}#bossbox{grid-column:1/3;grid-row:2;width:70%;justify-self:center;padding:5px 10px}#topbuttons{top:88px;right:8px}.panel{min-width:0;padding:7px 9px}.cluster{gap:5px}.ctrl{width:49px;height:49px;font-size:10px}.ctrl.large{width:59px;height:59px}#controls{padding:0 8px;bottom:10px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="panel"><b>雾隐 · 旅人</b><div class="label">生命</div><div class="bar"><div id="hp" class="fill hp"></div></div><div class="label">体力</div><div class="bar"><div id="stam" class="fill stam"></div></div><div class="label" id="heals">药葫芦：3</div></div>
+ <div class="panel" id="bossbox"><div class="bossname" id="bossname">雾中守望者</div><div class="bar"><div id="bhp" class="fill boss"></div></div><div class="label" id="bossstate">等待交锋</div></div>
+ <div class="panel right"><b id="area">断桥古道</b><div class="label">敌方架势</div><div class="bar"><div id="post" class="fill post"></div></div><div class="label" id="record">弹反 0 · 连击 0</div></div>
+</div>
+<div id="hint"></div>
+<div id="topbuttons"><button class="mini" id="pauseBtn">Ⅱ 暂停</button><button class="mini" id="soundBtn">♪ 音效开</button></div>
+<div id="controls">
+ <div class="cluster"><button class="ctrl" data-key="left">◀</button><button class="ctrl" data-key="right">▶</button></div>
+ <div class="cluster"><button class="ctrl" data-key="heal">药葫芦</button><button class="ctrl" data-key="dodge">闪避</button><button class="ctrl" data-key="mikiri">识破</button><button class="ctrl" data-key="guard">弹反</button><button class="ctrl large" data-key="attack">斩击</button></div>
+</div>
+<div id="overlay"><div class="dialog">
+ <div class="eyebrow">ORIGINAL SOULSLIKE ACTION GAME</div>
+ <h1>雾隐：落月之誓</h1>
+ <p class="muted">一款原创的俯视斜角动作冒险原型。以《只狼》式的攻防节奏为灵感：读招、弹反、识破突刺、打崩架势，再把握反击窗口。包含三场首领战、技能成长、药葫芦、检查点与逐步升级的敌人。</p>
+ <div class="cols">
+  <div class="feature"><b>⚔️ 战斗系统</b><span class="muted">连段、弹反、识破、闪避、架势处决</span></div>
+  <div class="feature"><b>🏯 三处战场</b><span class="muted">断桥、竹林、落月庭院</span></div>
+  <div class="feature"><b>🌱 成长系统</b><span class="muted">击败首领后强化技能</span></div>
+  <div class="feature"><b>🔥 首领阶段</b><span class="muted">每位首领都有第二阶段变化</span></div>
+ </div>
+ <h2>选择战斗流派</h2>
+ <button class="choice selected" data-build="balanced"><b>均衡剑客</b> · 标准生命、体力与攻击</button>
+ <button class="choice" data-build="parry"><b>回响剑士</b> · 弹反造成更多架势伤害</button>
+ <button class="choice" data-build="swift"><b>疾风行者</b> · 闪避更远，体力恢复更快</button>
+ <p class="muted"><b>电脑：</b>A/D 或 ←/→ 移动；J攻击；K弹反；空格闪避；L识破；H治疗；Tab锁定。<br><b>手机：</b>使用屏幕按钮。敌人发起突刺时使用“识破”，攻击即将命中时按“弹反”。</p>
+ <button class="primary" id="start">踏入雾境</button>
+ </div></div>
+<div id="modal"><div class="dialog" id="modalbody"></div></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,D=1;
+function resize(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*D;canvas.height=H*D;ctx.setTransform(D,0,0,D,0,0)}addEventListener('resize',resize);resize();
+const floor=()=>H*.76;
+const stages=[
+{name:'断桥古道',boss:'雾中守望者',hp:145,damage:17,speed:1.0,style:0,sky:['#1d3039','#65756c','#202d2b'],desc:'守桥者以基础斩击与突刺试探你。'},
+{name:'沉竹幽径',boss:'白面山鬼 · 雾角',hp:185,damage:21,speed:1.28,style:1,sky:['#152c2a','#52685b','#182722'],desc:'雾角攻击更快，连续压迫并混合突刺。'},
+{name:'落月庭院',boss:'无声剑圣 · 归尘',hp:230,damage:23,speed:1.48,style:2,sky:['#20263a','#77718a','#252631'],desc:'归尘攻势凌厉，二阶段会追加连斩。'}
+];
+let build='balanced',stage=0,player,boss,particles=[],texts=[],frame=0,playing=false,paused=false,locked=true,deflects=0,combo=0,comboTimer=0,heals=3,skill={damage:0,parry:0,stamina:0,heal:0},sound=true,audio=null,shake=0,flash=0,notice='',noticeTime=0,checkpoint=0,gameOver=false,keys={};
+function audioPing(freq=440,dur=.07,type='sine',vol=.025){if(!sound)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.stop(audio.currentTime+dur)}catch(e){}}
+function message(t){notice=t;noticeTime=105;$('hint').textContent=t}
+function makePlayer(){let hp=build==='swift'?112:build==='parry'?96:104;return{x:W*.28,y:floor(),hp,maxHp:hp,st:100,maxSt:100,act:'idle',t:0,face:1,inv:0,atkcd:0,guardWindow:0,post:0,locked:true,dead:false}}
+function makeBoss(){let b=stages[stage];return{x:W*.70,y:floor(),hp:b.hp,maxHp:b.hp,post:0,act:'idle',t:0,face:-1,attackType:'slash',hit:false,stun:0,phase:1,cool:65,chain:0}}
+function resetStage(){player=makePlayer();boss=makeBoss();particles=[];texts=[];heals=3;combo=0;comboTimer=0;updateHUD()}
+function startGame(){ $('overlay').style.display='none';stage=0;checkpoint=0;deflects=0;skill={damage:0,parry:0,stamina:0,heal:0};resetStage();playing=true;paused=false;message(stages[0].desc);audioPing(320,.18,'triangle')}
+// Robust start-button binding for touch browsers and embedded previews.
+const startButton = $('start');
+if (startButton) {
+  startButton.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    startGame();
+  });
+  startButton.addEventListener('pointerup', (ev) => {
+    ev.preventDefault();
+    if ($('overlay').style.display !== 'none') startGame();
+  });
+}
+document.querySelectorAll('[data-build]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-build]').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');build=b.dataset.build});
+function burst(x,y,color='#ead39a',n=12){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*7,vy:(Math.random()-.75)*6,life:18+Math.random()*10,color,size:1+Math.random()*3})}
+function floatText(x,y,t,color='#f3d99c'){texts.push({x,y,t,color,life:50})}
+function setBar(id,v){$(id).style.width=Math.max(0,Math.min(100,v))+'%'}
+function updateHUD(){if(!player||!boss)return;setBar('hp',player.hp/player.maxHp*100);setBar('stam',player.st/player.maxSt*100);setBar('bhp',boss.hp/boss.maxHp*100);setBar('post',boss.post);$('bossname').textContent=stages[stage].boss+` · 阶段${boss.phase}`;$('area').textContent=stages[stage].name;$('heals').textContent='药葫芦：'+heals;$('record').textContent=`弹反 ${deflects} · 连击 ${combo}`;$('bossstate').textContent=({idle:'观察中',windup:boss.attackType==='thrust'?'危险：突刺！':'蓄力攻击',attack:'攻击中',recover:'出现破绽',stun:'架势崩溃'})[boss.act]||'交锋中'}
+function spend(n){if(player.st<n){message('体力不足');return false}player.st-=n;return true}
+function attack(){if(!playing||paused||player.atkcd>0||player.act==='hurt'||!spend(12))return;player.act='attack';player.t=0;player.atkcd=22;audioPing(190,.05,'sawtooth')}
+function guard(){if(!playing||paused||player.st<3)return;player.act='guard';player.t=0;player.guardWindow=13;keys.guard=true}
+function dodge(){if(!playing||paused||player.inv>0||!spend(build==='swift'?17:22))return;player.act='dodge';player.t=0;player.inv=22;let dir=player.face;player.x+=dir*(build==='swift'?90:68);audioPing(260,.06,'triangle')}
+function mikiri(){if(!playing||paused||!spend(18))return;player.act='mikiri';player.t=0;player.inv=8}
+function heal(){if(!playing||paused||heals<=0||player.hp>=player.maxHp)return;heals--;let amount=35+skill.heal*10;player.hp=Math.min(player.maxHp,player.hp+amount);floatText(player.x,player.y-100,'+'+amount,'#9ee0a6');message('药葫芦恢复生命');audioPing(580,.15,'sine')}
+function lock(){locked=!locked;message(locked?'已锁定首领':'解除锁定')}
+function down(k){keys[k]=true;if(k==='attack')attack();if(k==='guard')guard();if(k==='dodge')dodge();if(k==='mikiri')mikiri();if(k==='heal')heal();if(k==='lock')lock()}
+function up(k){keys[k]=false;if(k==='guard'){keys.guard=false;if(player&&player.act==='guard')player.act='idle'}}
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;const d=e=>{e.preventDefault();b.classList.add('down');down(k)},u=e=>{e.preventDefault();b.classList.remove('down');up(k)};b.addEventListener('pointerdown',d);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,u))});
+addEventListener('keydown',e=>{if(e.repeat)return;
+ if ((e.key === 'Enter' || e.key === ' ') && $('overlay').style.display !== 'none') { e.preventDefault(); startGame(); return; }let k=e.key.toLowerCase();if(['arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='a'||k==='arrowleft')keys.left=true;if(k==='d'||k==='arrowright')keys.right=true;if(k==='j')attack();if(k==='k')guard();if(k===' ')dodge();if(k==='l')mikiri();if(k==='h')heal();if(k==='tab'){e.preventDefault();lock()}if(k==='escape')togglePause()});
+addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(k==='a'||k==='arrowleft')keys.left=false;if(k==='d'||k==='arrowright')keys.right=false;if(k==='k')up('guard')});
+function damageBoss(dmg,post){boss.hp=Math.max(0,boss.hp-dmg);boss.post=Math.min(100,boss.post+post);burst(boss.x-15,boss.y-65,'#f1d49a',10);floatText(boss.x,boss.y-115,'-'+dmg);shake=4;audioPing(115,.06,'triangle')}
+function playerHit(dmg){if(player.inv>0)return;if(player.act==='guard'&&player.guardWindow>0){let amount=build==='parry'?37:29;boss.post=Math.min(100,boss.post+amount+skill.parry*8);player.st=Math.min(100,player.st+5);deflects++;player.guardWindow=0;boss.act='recover';boss.t=0;burst(player.x+player.face*30,player.y-65,'#f6dda0',18);floatText(player.x,player.y-125,'完美弹反！','#ffe4a0');message('弹反成功！压迫敌人架势');shake=7;audioPing(740,.12,'square',.04);return}
+ if(player.act==='guard'){player.hp-=Math.ceil(dmg*.45);player.st=Math.max(0,player.st-22);message('普通格挡：消耗体力');}
+ else {player.hp-=dmg;message('受到攻击！注意敌人起手');}
+ player.hp=Math.max(0,player.hp);player.inv=35;player.act='hurt';player.t=0;flash=6;shake=9;burst(player.x,player.y-55,'#c7796c',12);audioPing(90,.13,'sawtooth');if(player.hp<=0)lose()}
+function breakPosture(){boss.post=0;boss.hp=Math.max(0,boss.hp-27);boss.act='stun';boss.stun=95;burst(boss.x,boss.y-65,'#f4d48c',28);floatText(boss.x,boss.y-145,'架势崩溃！','#ffe4a0');message('敌人架势崩溃！趁机连续攻击');shake=12;audioPing(880,.18,'square',.045)}
+function bossAI(){let spec=stages[stage];if(boss.act==='stun'){boss.stun--;if(boss.stun<=0){boss.act='recover';boss.t=0}return}
+ if(boss.act==='idle'){boss.t++;if(boss.t>Math.max(22,56-spec.speed*10)){boss.act='windup';boss.t=0;let r=Math.random();boss.attackType=(spec.style===0?(r<.30?'thrust':'slash'):spec.style===1?(r<.42?'thrust':r<.72?'heavy':'slash'):(r<.38?'thrust':r<.68?'heavy':'combo'));message(boss.attackType==='thrust'?'危：突刺！使用识破或闪避':'敌人准备攻击——看准弹反时机');audioPing(310,.1,'triangle');} }
+ else if(boss.act==='windup'){boss.t++;let threshold=spec.style===2?19:spec.style===1?23:27;if(boss.t>threshold){boss.act='attack';boss.t=0;boss.hit=false}}
+ else if(boss.act==='attack'){boss.t++;let impact=8;if(boss.t===impact&&!boss.hit){boss.hit=true;let dist=Math.abs(boss.x-player.x);let range=spec.style===2?190:165;
+ if(dist<range){if(boss.attackType==='thrust'&&player.act==='mikiri'&&player.t<14){boss.act='stun';boss.stun=90;damageBoss(19,42);floatText(player.x,player.y-145,'识破！','#ffe6a5');message('识破成功！突刺被压制');audioPing(800,.13,'square')}
+ else playerHit(boss.attackType==='heavy'?spec.damage+8:spec.damage)}
+ else message('成功避开攻击范围')}
+ if(boss.attackType==='combo'&&boss.t===15){boss.t=0;boss.hit=false;boss.act='windup';boss.attackType='slash';message('连续斩击！继续观察节奏')}
+ if(boss.t>22){boss.act='recover';boss.t=0}}
+ else if(boss.act==='recover'){boss.t++;if(boss.t>34){boss.act='idle';boss.t=0}}
+}
+function update(){if(!playing||paused)return;frame++;
+ player.face=(boss.x>=player.x?1:-1);
+ if(keys.left){player.x-=3.3;player.act=player.act==='guard'?'guard':'move'}if(keys.right){player.x+=3.3;player.act=player.act==='guard'?'guard':'move'}player.x=Math.max(45,Math.min(W-45,player.x));
+ player.atkcd=Math.max(0,player.atkcd-1);player.inv=Math.max(0,player.inv-1);player.st=Math.min(player.maxSt,player.st+(build==='swift'?0.48:0.32)+skill.stamina*.08);
+ if(player.act==='attack'){player.t++;if(player.t===7||player.t===14||player.t===21){let chain=player.t===7?1:player.t===14?2:3;let dist=Math.abs(player.x-boss.x);if(dist<150&&boss.act!=='attack'){let dmg=10+skill.damage*3+(chain===3?5:0);damageBoss(dmg,12+chain*2);combo++;comboTimer=85}else{combo=0}}if(player.t>=26)player.act='idle'}
+ else if(player.act==='dodge'){player.t++;player.x+=player.face*(build==='swift'?2.5:1.5);if(player.t>16)player.act='idle'}
+ else if(player.act==='mikiri'){player.t++;if(player.t===5&&boss.act==='windup'&&boss.attackType==='thrust'){boss.act='stun';boss.stun=85;damageBoss(20,48);floatText(player.x,player.y-140,'识破！','#ffe6a5');message('识破成功！');}if(player.t>17)player.act='idle'}
+ else if(player.act==='guard'){player.t++;player.guardWindow=Math.max(0,player.guardWindow-1);if(player.t>25&&!keys.guard)player.act='idle'}
+ else if(player.act==='hurt'){player.t++;if(player.t>24)player.act='idle'}
+ else if(player.act==='move'&&!keys.left&&!keys.right)player.act='idle';
+ if(comboTimer>0)comboTimer--;else combo=0;
+ if(locked&&Math.abs(boss.x-player.x)>115)boss.x+=Math.sign(player.x-boss.x)*Math.min(1.0,(Math.abs(boss.x-player.x)-105)*.02);
+ bossAI();
+ if(boss.hp<boss.maxHp*.48&&boss.phase===1){boss.phase=2;boss.damage+=5;boss.speed+=.3;message('首领进入第二阶段！攻势加快');burst(boss.x,boss.y-75,'#e98b6b',25)}
+ if(boss.post>=100)breakPosture();
+ if(boss.hp<=0)winStage();
+ particles=particles.filter(x=>x.life-->0);particles.forEach(x=>{x.x+=x.vx;x.y+=x.vy;x.vy+=.14});texts=texts.filter(x=>x.life-->0);texts.forEach(x=>x.y-=.65);
+ if(noticeTime>0)noticeTime--;else $('hint').textContent='';
+ if(shake>0)shake*=.82;if(flash>0)flash--;
+ updateHUD()}
+function winStage(){if(!playing)return;playing=false;checkpoint=stage+1;if(stage===2){showEnd(true);return}
+ let options=[{id:'damage',name:'锋刃淬炼',desc:'普通斩击伤害提高。'},{id:'parry',name:'回响之势',desc:'弹反造成更多架势伤害。'},{id:'stamina',name:'轻身步法',desc:'体力恢复速度提高。'},{id:'heal',name:'药葫芦改良',desc:'后续治疗效果提高。'}];
+ $('modalbody').innerHTML='<div class="eyebrow">首领已击败 · 技艺成长</div><h1>选择一项强化</h1><p class="muted">你的旅程将继续。选择一项永久强化，再前往下一处战场。</p>'+options.map(o=>`<button class="choice" data-up="${o.id}"><b>${o.name}</b><br><span class="muted">${o.desc}</span></button>`).join('')+'<button class="primary" id="next" disabled>前往下一处战场</button>';
+ let chosen='';$('modal').style.display='flex';document.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{chosen=b.dataset.up;document.querySelectorAll('[data-up]').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');$('next').disabled=false});
+ $('next').onclick=()=>{skill[chosen]++;stage++;resetStage();$('modal').style.display='none';playing=true;message(stages[stage].desc);};
+}
+function showEnd(win){playing=false;$('modal').style.display='flex';$('modalbody').innerHTML='<div class="eyebrow">落月之誓 · 终章</div><h1>雾尽月明</h1><p class="muted">三位首领均已被击败。你完成了断桥、竹林与落月庭院的试炼。</p><div class="feature"><b>战斗记录</b><span class="muted">完美弹反：'+deflects+' 次<br>最终强化：锋刃 '+skill.damage+' · 回响 '+skill.parry+' · 轻身 '+skill.stamina+' · 药葫芦 '+skill.heal+'</span></div><button class="primary" onclick="location.reload()">重新开始旅程</button>'}
+function lose(){playing=false;$('modal').style.display='flex';$('modalbody').innerHTML='<div class="eyebrow">检查点 · 断桥不远</div><h1>旅途暂止</h1><p class="muted">失败也是试炼的一部分。首领会恢复状态，你保留已经获得的技能强化。</p><button class="primary" id="retry">在检查点重整</button><button class="mini" id="restart" style="margin-left:8px">重新开始</button>';$('retry').onclick=()=>{$('modal').style.display='none';resetStage();playing=true;message('重新整备：观察敌人动作')};$('restart').onclick=()=>location.reload()}
+function togglePause(){if(!player||!playing)return;paused=!paused;if(paused){$('modal').style.display='flex';$('modalbody').innerHTML='<div class="eyebrow">PAUSED</div><h1>暂停</h1><p class="muted">旅人暂时停下脚步。</p><button class="primary" id="resume">继续游戏</button>';$('resume').onclick=()=>{$('modal').style.display='none';paused=false}}else $('modal').style.display='none'}
+$('pauseBtn').onclick=togglePause;$('soundBtn').onclick=()=>{sound=!sound;$('soundBtn').textContent=sound?'♪ 音效开':'♪ 音效关'};
+function drawBackground(){let s=stages[stage],g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,s.sky[0]);g.addColorStop(.57,s.sky[1]);g.addColorStop(1,s.sky[2]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // moon and distant ridges
+ ctx.globalAlpha=.22;ctx.fillStyle='#e5ddc3';ctx.beginPath();ctx.arc(W*.78,H*.19,stage===2?48:34,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+ for(let i=0;i<7;i++){ctx.fillStyle=i%2?'#192b2b88':'#1a292dcc';let x=i*W/5-100;ctx.beginPath();ctx.moveTo(x,floor()-55);ctx.lineTo(x+145,110+(i%3)*38);ctx.lineTo(x+300,floor()-55);ctx.fill()}
+ // stylized stage details
+ if(stage===0){ctx.fillStyle='#242522';ctx.fillRect(0,floor()-12,W,20);ctx.fillStyle='#594b3a';for(let x=0;x<W;x+=65)ctx.fillRect(x,floor()-9,53,8);ctx.strokeStyle='#514632';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,floor()-24);ctx.lineTo(W,floor()-24);ctx.stroke()}
+ if(stage===1){for(let i=0;i<12;i++){let x=(i*97+frame*.08)%(W+60);ctx.strokeStyle='#1d3c31';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x,floor()-5);ctx.lineTo(x-8,90+(i%4)*24);ctx.stroke();ctx.fillStyle='#42634a88';ctx.beginPath();ctx.ellipse(x-30,150+(i%4)*24,42,10,-.5,0,Math.PI*2);ctx.fill()}}
+ if(stage===2){ctx.fillStyle='#272b32';ctx.fillRect(0,floor()-18,W,24);for(let x=50;x<W;x+=130){ctx.fillStyle='#1c252a';ctx.fillRect(x,floor()-145,12,127);ctx.fillRect(x-25,floor()-148,62,8)}}
+ for(let i=0;i<5;i++){ctx.fillStyle=`rgba(220,225,211,${.035+i*.009})`;let x=((frame*-.32+i*230)%(W+320)+W+320)%(W+320)-160;ctx.beginPath();ctx.ellipse(x,H*.48+i*31,190,18,0,0,Math.PI*2);ctx.fill()}
+ ctx.fillStyle='#181d1b';ctx.fillRect(0,floor(),W,H-floor());ctx.strokeStyle='#77715d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,floor());ctx.lineTo(W,floor());ctx.stroke()}
+function drawCharacter(x,y,face,act,t,isBoss,inv){ctx.save();ctx.translate(x,y);ctx.scale(face,1);let bob=act==='move'?Math.sin(frame*.24)*4:0,crouch=act==='dodge'?12:0;
+ ctx.fillStyle='#080d0c88';ctx.beginPath();ctx.ellipse(0,2,29,8,0,0,Math.PI*2);ctx.fill();
+ // feet, legs
+ ctx.lineCap='round';ctx.strokeStyle=isBoss?'#25252a':'#202d30';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(-7,-35+crouch);ctx.lineTo(-15+bob,-4);ctx.moveTo(8,-35+crouch);ctx.lineTo(16-bob,-4);ctx.stroke();
+ // cloak silhouette
+ ctx.fillStyle=isBoss?'#403a3a':'#31504b';ctx.beginPath();ctx.moveTo(-17,-82+crouch);ctx.lineTo(16,-82+crouch);ctx.lineTo(27,-27);ctx.lineTo(-25,-27);ctx.closePath();ctx.fill();
+ ctx.fillStyle=isBoss?'#65514a':'#43584e';ctx.fillRect(-12,-99+crouch,24,31);
+ ctx.fillStyle='#c3a386';ctx.beginPath();ctx.arc(0,-109+crouch,11,0,Math.PI*2);ctx.fill();ctx.fillStyle=isBoss?'#211f23':'#182625';ctx.fillRect(-13,-122+crouch,26,8);
+ // shoulder sash
+ ctx.fillStyle=isBoss?'#8b5145':'#985e48';ctx.beginPath();ctx.moveTo(-9,-81+crouch);ctx.lineTo(-31,-69+crouch);ctx.lineTo(-13,-63+crouch);ctx.lineTo(5,-75+crouch);ctx.fill();
+ // sword
+ let ang=act==='attack'?-.9+Math.min(1,t/9)*1.8:act==='windup'?.8:act==='guard'?.15:act==='dodge'?-1.2:-.35;
+ ctx.save();ctx.translate(12,-78+crouch);ctx.rotate(ang);ctx.strokeStyle='#d9d8ca';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-52);ctx.stroke();ctx.strokeStyle='#a88a5c';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-8,-4);ctx.lineTo(8,-4);ctx.stroke();ctx.restore();
+ if(isBoss&&act==='windup'){ctx.strokeStyle='#e05e50';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,-90,38,-2.6,-.45);ctx.stroke()}
+ if(!isBoss&&act==='guard'){ctx.strokeStyle='#f4d38b';ctx.lineWidth=3;ctx.beginPath();ctx.arc(18,-82,37,-1.5,.5);ctx.stroke()}
+ if(inv>0&&frame%5<3){ctx.fillStyle='#e5d19b55';ctx.beginPath();ctx.arc(0,-60,35,0,Math.PI*2);ctx.fill()}
+ ctx.restore()}
+function draw(){ctx.clearRect(0,0,W,H);ctx.save();if(shake>1)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);drawBackground();if(player&&boss){drawCharacter(player.x,player.y,player.face,player.act,player.t,false,player.inv);drawCharacter(boss.x,boss.y,boss.face,boss.act,boss.t,true,0)}
+ particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/26);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size)});ctx.globalAlpha=1;texts.forEach(t=>{ctx.globalAlpha=t.life/50;ctx.fillStyle=t.color;ctx.font='bold 16px system-ui';ctx.textAlign='center';ctx.fillText(t.t,t.x,t.y)});ctx.globalAlpha=1;ctx.restore();if(flash>0){ctx.fillStyle=`rgba(255,230,195,${flash*.035})`;ctx.fillRect(0,0,W,H)}}
+function loop(){update();draw();requestAnimationFrame(loop)}loop();
+})();
+</script></body></html>
